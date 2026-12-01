@@ -29,7 +29,7 @@ export const TICKER = [
 // 사업자등록·통신판매업 신고 후 실제 값으로 바꿔 주세요. '[입력 필요]'인 칸은 푸터에 그대로 보입니다.
 export const BUSINESS = {
   companyName: 'INJESUSNAME',
-  ceo: '[대표자명]',
+  ceo: '김병주, 허정무',
   bizNumber: '[000-00-00000]',
   /** 통신판매업 신고번호 */
   mailOrderNumber: '[제0000-서울00-0000호]',

@@ -22,6 +22,10 @@ export interface OrderRow {
   email: string | null
   courier: string | null
   tracking_no: string | null
+  admin_memo?: string | null
+  shipped_at?: string | null
+  delivered_at?: string | null
+  stock_restored?: boolean
   order_items: { id: number; name: string; color: string | null; size: string; qty: number; price: number; image: string | null }[]
 }
 

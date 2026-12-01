@@ -1,9 +1,10 @@
+import { Building2, Clock, Globe, Mail, Target, UserRound } from 'lucide-react'
 import LegalPage from '../components/LegalPage'
 import { BUSINESS } from '../config'
 
 export default function Privacy() {
   return (
-    <LegalPage title="개인정보처리방침" updated="2026. 12. 25">
+    <LegalPage title="개인정보처리방침" updated="2026. 12. 25" intro={<Summary />}>
       <p>
         {BUSINESS.companyName}(이하 “회사”)는 「개인정보 보호법」에 따라 이용자의 개인정보를 보호하고 관련 고충을 원활하게 처리하기 위하여 다음과 같이
         개인정보처리방침을 수립·공개합니다.
@@ -80,5 +81,33 @@ export default function Privacy() {
 
       <p className="note">이 개인정보처리방침은 2026년 12월 25일부터 적용됩니다.</p>
     </LegalPage>
+  )
+}
+
+/** 한눈에 보는 개인정보 처리 요약 (개인정보보호위원회 권고 '라벨링' 형식) */
+function Summary() {
+  const items = [
+    { icon: UserRound, label: '수집 항목', text: '이름·이메일, 간편로그인 프로필, 배송지·연락처' },
+    { icon: Target, label: '이용 목적', text: '회원 관리, 주문·배송, 교환·환불, 알림(동의 시)' },
+    { icon: Clock, label: '보유 기간', text: '탈퇴 시 파기 · 거래 기록은 법령에 따라 최대 5년' },
+    { icon: Building2, label: '처리 위탁', text: '토스페이먼츠, 택배사, Supabase, Vercel' },
+    { icon: Globe, label: '국외 이전', text: 'Supabase·Vercel (미국 법인, 데이터는 서울 리전)' },
+    { icon: Mail, label: '문의', text: `${BUSINESS.privacyOfficer} · ${BUSINESS.email}` },
+  ]
+  return (
+    <div className="max-w-[1040px]">
+      <p className="micro text-ash mb-4">한눈에 보기</p>
+      <ul className="grid grid-cols-2 md:grid-cols-3 gap-px bg-line border border-line">
+        {items.map(({ icon: Icon, label, text }) => (
+          <li key={label} className="bg-ink p-5 flex gap-4">
+            <Icon size={20} strokeWidth={1.5} className="text-bone shrink-0 mt-0.5" />
+            <div>
+              <p className="text-[13px] font-medium text-bone">{label}</p>
+              <p className="text-[13px] text-ash mt-1 leading-relaxed">{text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
