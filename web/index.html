@@ -13,12 +13,21 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
 
+    <!-- 링크 미리보기(카카오톡·인스타·문자 등). __SITE_URL__ 은 서버(nginx)가 접속 주소로 바꿔 넣어요.
+         카카오톡은 이미지 주소가 http(s)로 시작하는 전체 주소여야 미리보기를 보여 줘요. -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="INJESUSNAME" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:url" content="__SITE_URL__/" />
     <meta property="og:title" content="INJESUSNAME — DROP 001: CONQUERORS" />
-    <meta property="og:description" content="Whatever you do, do it in the name of Jesus." />
-    <meta property="og:image" content="/og-image.png" />
+    <meta property="og:description" content="Whatever you do, do it in the name of Jesus. 무엇을 하든지 예수의 이름으로." />
+    <meta property="og:image" content="__SITE_URL__/og-image.png?v=2" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="INJESUSNAME — DROP 001 CONQUERORS" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="INJESUSNAME — DROP 001: CONQUERORS" />
+    <meta name="twitter:image" content="__SITE_URL__/og-image.png?v=2" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
