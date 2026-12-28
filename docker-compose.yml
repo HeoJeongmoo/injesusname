@@ -1,0 +1,86 @@
+# INJESUSNAME 쇼핑몰 (에덴 쇼핑몰과 같은 구조: db · api · web(nginx) · 선택 caddy)
+# 실행:  cp .env.example .env  →  .env 수정  →  docker compose up -d --build
+# 접속:  http://localhost:8080  (WEB_PORT 로 변경 가능)
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ijn
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?.env 에 DB_PASSWORD 를 적어 주세요}
+      POSTGRES_DB: ijn
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ijn -d ijn"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: ./server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://ijn:${DB_PASSWORD}@db:5432/ijn
+      PORT: 3000
+      UPLOAD_DIR: /data/uploads
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      SESSION_SECRET: ${SESSION_SECRET:?.env 에 SESSION_SECRET 을 적어 주세요}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      ADMIN_USERS: ${ADMIN_USERS:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:-}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
+      KAKAO_REQUEST_EMAIL: ${KAKAO_REQUEST_EMAIL:-false}
+      KAKAO_CHANNEL_URL: ${KAKAO_CHANNEL_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      INICIS_MODE: ${INICIS_MODE:-mock}
+      INICIS_MID: ${INICIS_MID:-}
+      INICIS_SIGNKEY: ${INICIS_SIGNKEY:-}
+      INICIS_MOBILE_HASHKEY: ${INICIS_MOBILE_HASHKEY:-}
+      ALLOW_MOCK_PAY: ${ALLOW_MOCK_PAY:-false}
+      PENDING_ORDER_MINUTES: ${PENDING_ORDER_MINUTES:-30}
+      SEED_PRODUCTS: ${SEED_PRODUCTS:-true}
+    volumes:
+      - uploads:/data/uploads
+
+  web:
+    build: ./web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-8080}:80"
+
+  # 선택: 도메인에 HTTPS 를 자동으로 붙여 주는 Caddy.  docker compose --profile https up -d --build
+  # (사용 시 .env 에 DOMAIN, PUBLIC_URL=https://도메인, TRUST_PROXY=2 를 넣고, 80/443 포트를 열어 주세요)
+  caddy:
+    profiles: ["https"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    environment:
+      DOMAIN: ${DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:
