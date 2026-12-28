@@ -287,3 +287,11 @@ select optgroup {
   background-color: var(--color-ink-2);
   color: var(--color-bone);
 }
+
+/* 맨 위 띠배너 높이만큼 고정 요소를 내려요 (--bar-h 는 띠배너가 있을 때 32px) */
+@utility top-head {
+  top: calc(4rem + var(--bar-h, 0px));
+}
+@utility top-head-gap {
+  top: calc(6rem + var(--bar-h, 0px));
+}

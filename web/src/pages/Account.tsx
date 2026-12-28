@@ -7,9 +7,10 @@ import { fmtDate, won } from '../lib/format'
 import OrderSummary from '../components/OrderSummary'
 import { ReviewForm, Stars, type MyReview, type Writable } from '../components/Reviews'
 
-type Tab = 'orders' | 'reviews' | 'inquiries' | 'profile'
+type Tab = 'orders' | 'points' | 'reviews' | 'inquiries' | 'profile'
 const TABS: [Tab, string][] = [
   ['orders', '주문 내역'],
+  ['points', '포인트'],
   ['reviews', '후기'],
   ['inquiries', '1:1 문의'],
   ['profile', '내 정보'],
@@ -26,6 +27,7 @@ export default function Account() {
   return (
     <Shell tab={tab} onTab={(t) => setSp(t === 'orders' ? {} : { tab: t }, { replace: true })} name={user.name} onLogout={logout}>
       {tab === 'orders' && <OrdersTab />}
+      {tab === 'points' && <PointsTab />}
       {tab === 'reviews' && <ReviewsTab />}
       {tab === 'inquiries' && <InquiriesTab />}
       {tab === 'profile' && <ProfileTab />}
@@ -142,6 +144,61 @@ function OrdersTab() {
         <Link to="/returns" className="underline">배송·교환·반품 안내</Link>에 있어요.
       </p>
     </>
+  )
+}
+
+/* ───────────── 포인트 ───────────── */
+const REASON: Record<string, string> = { earn: '구매 적립', use: '사용', refund: '사용 취소', revoke: '적립 회수', review: '후기 적립', admin: '지급·차감' }
+
+function PointsTab() {
+  const { data, loading } = useGet<{
+    balance: number
+    settings: { enabled: boolean; rate: number; reviewText: number; reviewPhoto: number; minUse: number }
+    history: { change: number; reason: string; memo: string; orderNo: string; createdAt: string }[]
+  }>('/me/points')
+  if (loading && !data) return <p className="text-ash">불러오는 중…</p>
+  if (!data) return null
+  const s = data.settings
+  return (
+    <div className="max-w-3xl space-y-10">
+      <div className="border border-line p-6 flex flex-wrap items-end justify-between gap-6">
+        <div>
+          <p className="micro text-ash">보유 포인트</p>
+          <p className="font-display text-6xl mt-2 leading-none">{data.balance.toLocaleString('ko-KR')}P</p>
+        </div>
+        {s.enabled && (
+          <ul className="text-[13px] text-ash space-y-1">
+            {s.rate > 0 && <li>구매 적립 {s.rate}% (배송완료 후, 배송비 제외)</li>}
+            {(s.reviewText > 0 || s.reviewPhoto > 0) && (
+              <li>
+                후기 적립 글 {s.reviewText.toLocaleString('ko-KR')}P · 사진 {s.reviewPhoto.toLocaleString('ko-KR')}P
+              </li>
+            )}
+            <li>결제할 때 {s.minUse.toLocaleString('ko-KR')}P부터 1P = 1원으로 사용</li>
+          </ul>
+        )}
+      </div>
+      {data.history.length ? (
+        <ul className="divide-y divide-line border-y border-line">
+          {data.history.map((h, i) => (
+            <li key={i} className="py-4 flex items-center gap-4 text-sm">
+              <span className="micro text-ash w-24 shrink-0">{fmtDate(h.createdAt).slice(0, 13)}</span>
+              <span className="flex-1 min-w-0 truncate">
+                {REASON[h.reason] ?? h.reason}
+                {h.memo && <span className="text-ash"> · {h.memo}</span>}
+                {h.orderNo && <span className="text-ash"> · {h.orderNo}</span>}
+              </span>
+              <span className={`tabular-nums ${h.change > 0 ? 'text-bone' : 'text-signal'}`}>
+                {h.change > 0 ? '+' : ''}
+                {h.change.toLocaleString('ko-KR')}P
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-ash">아직 포인트 내역이 없어요.</p>
+      )}
+    </div>
   )
 }
 

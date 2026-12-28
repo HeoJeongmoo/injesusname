@@ -4,6 +4,8 @@ import { query, tx, getSettings } from './db.js';
 import { requireUser } from './auth.js';
 import { buildPcParams, buildMobileParams } from './inicis.js';
 import { logMove } from './stock.js';
+import { balanceOf, addPoints, pointSettings, refundUsed } from './points.js';
+import { checkCoupon } from './coupons.js';
 import { httpError, wrap, str, int, oneOf, phone, newOrderNo, hmac } from './util.js';
 
 // ---- 재고 ------------------------------------------------------------------
@@ -33,10 +35,13 @@ export async function closePending(orderNo, status, reason = '', client = null) 
   const run = async (c) => {
     const r = await c.query(
       `update orders set status = $2, cancel_reason = $3, updated_at = now()
-        where order_no = $1 and status = 'pending' returning id`,
+        where order_no = $1 and status = 'pending' returning *`,
       [orderNo, status, reason]
     );
-    if (r.rowCount) await release(c, r.rows[0].id);
+    if (r.rowCount) {
+      await release(c, r.rows[0].id);
+      await refundUsed(c, r.rows[0]);
+    }
     return r.rowCount > 0;
   };
   return client ? run(client) : tx(run);
@@ -69,6 +74,8 @@ export async function markPaid(orderNo, { tid, payMethod }) {
         await c.query('rollback to savepoint re');
         throw new StockShortError(e.message);
       }
+      // 만료될 때 돌려줬던 포인트를 다시 사용 처리해요 (이미 그 금액만큼 덜 결제했으므로)
+      if (o.points_used) await addPoints(c, { userId: o.user_id, change: -o.points_used, reason: 'use', memo: '결제 확인 후 다시 사용 처리', orderNo: o.order_no });
     }
     const r = await c.query(
       `update orders set status = 'paid', tid = $2, pay_method = coalesce(nullif($3,''), pay_method),
@@ -94,6 +101,11 @@ export async function cancelPaidOrder(orderNo, reason, by = '') {
     await release(c, o.id);
     const { rows: back } = await c.query('select variant_id, qty from order_items where order_id = $1 and variant_id is not null', [o.id]);
     for (const i of back) await logMove(c, { variantId: i.variant_id, change: i.qty, reason: 'cancel', memo: reason, orderNo: o.order_no, by });
+    await refundUsed(c, o, '주문 취소로 사용한 포인트를 돌려드렸어요');
+    if (o.points_earned && o.user_id) {
+      await addPoints(c, { userId: o.user_id, change: -o.points_earned, reason: 'revoke', memo: '주문 취소로 구매 적립 회수', orderNo: o.order_no, by });
+      await c.query('update orders set points_earned = 0 where id = $1', [o.id]);
+    }
     const r = await c.query(
       `update orders set status = 'cancelled', cancel_reason = $2, updated_at = now() where id = $1 returning *`,
       [o.id, reason]
@@ -110,6 +122,10 @@ export function shapeOrder(o, items) {
     itemsTotal: o.items_total,
     shippingFee: o.shipping_fee,
     total: o.total,
+    couponName: o.coupon_name,
+    couponDiscount: o.coupon_discount,
+    pointsUsed: o.points_used,
+    pointsEarned: o.points_earned,
     recipient: o.recipient,
     phone: o.phone,
     zip: o.zip,
@@ -202,6 +218,8 @@ ordersRouter.post(
       memo: str(b.shipping?.memo, { max: 200, name: '배송 메모' }),
     };
     const payMethod = oneOf(b.payMethod || 'card', ['card', 'bank'], '결제 수단');
+    const couponCode = typeof b.couponCode === 'string' ? b.couponCode.slice(0, 40) : '';
+    const wantPoints = b.usePoints === undefined || b.usePoints === null || b.usePoints === '' ? 0 : int(b.usePoints, { min: 0, max: 99999999, name: '사용 포인트' });
     const device = b.device === 'mobile' ? 'mobile' : 'pc';
 
     const order = await tx(async (c) => {
@@ -222,18 +240,45 @@ ordersRouter.post(
 
       const settings = await getSettings(c);
       const itemsTotal = lines.reduce((a, l) => a + l.price * l.qty, 0);
+      // 배송비는 할인 전 상품 금액 기준이에요
       const shippingFee = itemsTotal >= settings.free_shipping_over ? 0 : settings.shipping_fee;
-      const total = itemsTotal + shippingFee;
-      if (total < 100 || total > 99999999) throw httpError(400, '결제 금액이 올바르지 않아요.');
+
+      // 쿠폰
+      let coupon = null;
+      let couponDiscount = 0;
+      if (couponCode.trim()) {
+        const r = await checkCoupon(c, { code: couponCode, userId: req.user.id, itemsTotal, lock: true });
+        coupon = r.coupon;
+        couponDiscount = r.discount;
+      }
+
+      // 포인트 (같은 손님의 동시 주문이 잔액을 두 번 쓰지 못하게 손님 줄을 잠가요)
+      let pointsUsed = 0;
+      if (wantPoints > 0) {
+        const ps = await pointSettings(c);
+        if (!ps.enabled) throw httpError(400, '지금은 포인트를 쓸 수 없어요.');
+        if (wantPoints < ps.minUse) throw httpError(400, `포인트는 ${Number(ps.minUse).toLocaleString('ko-KR')}P 이상부터 쓸 수 있어요.`);
+        await c.query('select id from users where id = $1 for update', [req.user.id]);
+        const bal = await balanceOf(c, req.user.id);
+        if (wantPoints > bal) throw httpError(400, `포인트가 부족해요. (보유 ${bal.toLocaleString('ko-KR')}P)`);
+        pointsUsed = Math.min(wantPoints, itemsTotal - couponDiscount);
+      }
+
+      const total = itemsTotal - couponDiscount - pointsUsed + shippingFee;
+      if (total < 100) throw httpError(400, '할인 후 결제 금액은 100원 이상이어야 해요. 포인트 사용을 줄여 주세요.');
+      if (total > 99999999) throw httpError(400, '결제 금액이 올바르지 않아요.');
 
       const { rows } = await c.query(
         `insert into orders(order_no, user_id, status, items_total, shipping_fee, total, recipient, phone, zip, addr1, addr2, memo,
-                            pay_method, pg_mode, expires_at)
-         values ($1,$2,'pending',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, now() + ($14 || ' minutes')::interval)
+                            pay_method, pg_mode, expires_at, coupon_id, coupon_name, coupon_discount, points_used)
+         values ($1,$2,'pending',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, now() + ($14 || ' minutes')::interval, $15, $16, $17, $18)
          returning *`,
-        [newOrderNo(), req.user.id, itemsTotal, shippingFee, total, ship.recipient, ship.phone, ship.zip, ship.addr1, ship.addr2, ship.memo, payMethod, config.inicis.mode, String(config.pendingMinutes)]
+        [newOrderNo(), req.user.id, itemsTotal, shippingFee, total, ship.recipient, ship.phone, ship.zip, ship.addr1, ship.addr2, ship.memo, payMethod, config.inicis.mode, String(config.pendingMinutes),
+         coupon?.id ?? null, coupon?.name ?? '', couponDiscount, pointsUsed]
       );
       const o = rows[0];
+      if (coupon) await c.query('insert into coupon_uses(coupon_id, user_id, order_id, discount) values ($1,$2,$3,$4)', [coupon.id, req.user.id, o.id, couponDiscount]);
+      if (pointsUsed) await addPoints(c, { userId: req.user.id, change: -pointsUsed, reason: 'use', memo: '주문 결제에 사용', orderNo: o.order_no });
       for (const l of lines) {
         await c.query(
           'insert into order_items(order_id, product_id, variant_id, name, color, size, price, qty, image) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)',

@@ -14,7 +14,15 @@ interface Shop {
   phone: string
   hours: string
 }
+interface Pts {
+  enabled: boolean
+  rate: number
+  reviewText: number
+  reviewPhoto: number
+  minUse: number
+}
 interface S {
+  points: Pts
   feeRate: number
   shippingFee: number
   freeShippingOver: number
@@ -52,7 +60,7 @@ export default function SettingsTab() {
   const save = async () => {
     setMsg(null)
     try {
-      await api('/admin/settings', { method: 'PUT', body: { feeRate: Number(s.feeRate), shippingFee: Number(s.shippingFee), freeShippingOver: Number(s.freeShippingOver), shop: s.shop } })
+      await api('/admin/settings', { method: 'PUT', body: { feeRate: Number(s.feeRate), shippingFee: Number(s.shippingFee), freeShippingOver: Number(s.freeShippingOver), shop: s.shop, points: s.points } })
       setMsg({ ok: true, text: '저장했어요. 푸터·약관·주문 금액에 바로 반영돼요.' })
       setS({ ...s, sampleKeys: [] })
       await refresh()
@@ -86,6 +94,38 @@ export default function SettingsTab() {
         </div>
         <p className="text-[12px] text-ash mt-3 leading-relaxed">
           수수료율은 상품 화면의 정산 예상 금액 계산에만 써요. 손님 결제 금액에는 더하지 않아요. 이니시스 계약서의 값으로 바꿔 주세요.
+        </p>
+      </section>
+
+      <section>
+        <h3 className="micro text-bone mb-4">포인트</h3>
+        <label className="flex items-center gap-2 text-sm mb-4">
+          <input type="checkbox" checked={s.points.enabled} onChange={(e) => setS({ ...s, points: { ...s.points, enabled: e.target.checked } })} /> 포인트 쓰기 (끄면 적립·사용 모두 멈춰요. 이미 쌓인 포인트는 남아 있어요)
+        </label>
+        <div className="grid sm:grid-cols-4 gap-4">
+          {(
+            [
+              ['rate', '구매 적립률 (%)', '0.1'],
+              ['reviewText', '글 후기 적립 (P)', '1'],
+              ['reviewPhoto', '사진 후기 적립 (P)', '1'],
+              ['minUse', '최소 사용 (P)', '1'],
+            ] as const
+          ).map(([k, label, step]) => (
+            <label key={k} className="text-[12px] text-ash space-y-1.5">
+              <span>{label}</span>
+              <input
+                type="number"
+                step={step}
+                value={s.points[k]}
+                disabled={!s.points.enabled}
+                onChange={(e) => setS({ ...s, points: { ...s.points, [k]: Number(e.target.value) } })}
+                className={`${input} w-full`}
+              />
+            </label>
+          ))}
+        </div>
+        <p className="text-[12px] text-ash mt-3 leading-relaxed">
+          구매 적립은 주문을 ‘배송 완료’로 바꿀 때 (결제금액 − 배송비) × 적립률만큼 들어가요. 주문을 취소하면 쓴 포인트는 돌려주고 적립은 회수해요. 후기를 지우면 후기 적립도 회수해요.
         </p>
       </section>
 

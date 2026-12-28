@@ -10,19 +10,48 @@ import ProductsTab from './admin/ProductsTab'
 import InquiriesTab from './admin/InquiriesTab'
 import ReviewsTab from './admin/ReviewsTab'
 import SettingsTab from './admin/SettingsTab'
+import { BannersTab, CouponsTab, EventsTab, NoticesTab, PointsTab, PopupsTab } from './admin/MarketingTabs'
 import { downloadCsv } from './admin/utils'
 import type { Tab } from './admin/types'
 
-const TABS: [Tab, string][] = [
-  ['dashboard', '대시보드'],
-  ['orders', '주문·배송'],
-  ['inventory', '재고'],
-  ['products', '상품'],
-  ['inquiries', '문의함'],
-  ['reviews', '후기'],
-  ['waitlist', '알림 신청'],
-  ['settings', '설정'],
+// 메뉴가 많아서 다섯 묶음으로 나눠요. 위 줄에서 묶음을 고르면 아래 줄에 그 안의 메뉴가 나와요.
+const GROUPS: { label: string; tabs: [Tab, string][] }[] = [
+  {
+    label: '주문 관리',
+    tabs: [
+      ['dashboard', '대시보드'],
+      ['orders', '주문·배송'],
+      ['inventory', '재고'],
+      ['products', '상품'],
+    ],
+  },
+  {
+    label: '고객',
+    tabs: [
+      ['inquiries', '문의함'],
+      ['reviews', '후기'],
+      ['points', '포인트'],
+      ['waitlist', '알림 신청'],
+    ],
+  },
+  {
+    label: '마케팅',
+    tabs: [
+      ['coupons', '쿠폰'],
+      ['events', '이벤트'],
+    ],
+  },
+  {
+    label: '사이트 꾸미기',
+    tabs: [
+      ['notices', '공지사항'],
+      ['banners', '띠배너'],
+      ['popups', '팝업'],
+    ],
+  },
+  { label: '설정', tabs: [['settings', '설정']] },
 ]
+const TABS = GROUPS.flatMap((g) => g.tabs)
 
 export default function Admin() {
   const { user, loaded } = useAuth()
@@ -48,24 +77,38 @@ export default function Admin() {
     )
 
   const label = TABS.find(([k]) => k === tab)![1]
+  const group = GROUPS.find((g) => g.tabs.some(([k]) => k === tab))!
 
   return (
     <section className="pt-16">
       <div className="px-5 md:px-8 pt-12 pb-6 border-b border-line flex flex-wrap items-end justify-between gap-6">
         <div>
           <p className="micro text-ash">
-            Admin · {user.loginId || user.email || user.name}
+            Admin · {group.label} · {user.loginId || user.email || user.name}
           </p>
           <h1 className="mt-2 text-6xl md:text-7xl leading-none">{tab === 'dashboard' ? 'DASHBOARD' : label}</h1>
         </div>
-        <nav className="flex flex-wrap gap-x-6 gap-y-3">
-          {TABS.map(([k, l]) => (
-            <button key={k} onClick={() => go(k)} className={`micro link-line ${tab === k ? 'active text-bone' : 'text-ash hover:text-bone'}`}>
-              {l}
+        <nav className="flex flex-wrap border border-line">
+          {GROUPS.map((g) => (
+            <button
+              key={g.label}
+              onClick={() => go(g.tabs[0][0])}
+              className={`px-4 h-10 text-[13px] border-r border-line last:border-r-0 transition-colors ${g === group ? 'bg-bone text-ink' : 'text-ash hover:text-bone'}`}
+            >
+              {g.label}
             </button>
           ))}
         </nav>
       </div>
+      {group.tabs.length > 1 && (
+        <nav className="px-5 md:px-8 border-b border-line flex flex-wrap gap-x-7">
+          {group.tabs.map(([k, l]) => (
+            <button key={k} onClick={() => go(k)} className={`micro py-4 border-b-2 -mb-px ${tab === k ? 'border-bone text-bone' : 'border-transparent text-ash hover:text-bone'}`}>
+              {l}
+            </button>
+          ))}
+        </nav>
+      )}
       <div className="px-5 md:px-8 py-8">
         {tab === 'dashboard' && <Dashboard go={go} />}
         {tab === 'orders' && <OrdersTab key={orderFilter} initialFilter={orderFilter} />}
@@ -74,6 +117,12 @@ export default function Admin() {
         {tab === 'inquiries' && <InquiriesTab />}
         {tab === 'reviews' && <ReviewsTab />}
         {tab === 'waitlist' && <WaitlistTab />}
+        {tab === 'points' && <PointsTab />}
+        {tab === 'coupons' && <CouponsTab />}
+        {tab === 'events' && <EventsTab />}
+        {tab === 'notices' && <NoticesTab />}
+        {tab === 'banners' && <BannersTab />}
+        {tab === 'popups' && <PopupsTab />}
         {tab === 'settings' && <SettingsTab />}
       </div>
     </section>

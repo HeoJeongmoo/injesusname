@@ -11,6 +11,7 @@ import { inquiriesRouter } from './inquiries.js';
 import { reviewsRouter } from './reviews.js';
 import { adminRouter } from './admin.js';
 import { waitlistRouter } from './waitlist.js';
+import { siteRouter, marketingAdminRouter } from './marketing.js';
 import { HttpError } from './util.js';
 
 assertConfig();
@@ -52,7 +53,9 @@ app.use('/api/inquiries', limiter(60, 60), inquiriesRouter);
 app.use('/api/reviews/upload', limiter(60, 40)); // 후기 사진은 한 시간에 40장까지
 app.use('/api/reviews', limiter(60, 240), reviewsRouter);
 app.use('/api/waitlist', limiter(60, 20), waitlistRouter);
+app.use('/api/admin', marketingAdminRouter);
 app.use('/api/admin', adminRouter);
+app.use('/api', limiter(15, 300), siteRouter);
 app.use('/api', shopRouter);
 
 app.use(

@@ -198,3 +198,113 @@ create table if not exists waitlist (
   created_at timestamptz not null default now()
 );
 create unique index if not exists waitlist_email_uniq on waitlist(lower(email));
+
+-- ============================================================
+-- 마케팅·사이트 꾸미기: 쿠폰 · 포인트 · 공지 · 이벤트 · 띠배너 · 팝업
+-- ============================================================
+
+-- 주문에 쿠폰 할인·포인트 사용/적립 기록
+alter table orders add column if not exists coupon_id       int;
+alter table orders add column if not exists coupon_name     text not null default '';
+alter table orders add column if not exists coupon_discount int  not null default 0;
+alter table orders add column if not exists points_used     int  not null default 0;
+alter table orders add column if not exists points_earned   int  not null default 0;
+
+-- 쿠폰 (손님이 코드를 입력해서 써요)
+create table if not exists coupons (
+  id           serial primary key,
+  code         text not null,                         -- 대문자로 저장 (예: WELCOME10)
+  name         text not null,                         -- 손님에게 보이는 이름
+  kind         text not null check (kind in ('percent','amount')),
+  value        int  not null check (value > 0),       -- percent: 1~90 (%) / amount: 원
+  min_order    int  not null default 0,               -- 상품 금액이 이 이상일 때만
+  max_discount int,                                   -- percent 쿠폰의 최대 할인 금액 (선택)
+  starts_at    timestamptz,
+  ends_at      timestamptz,
+  usage_limit  int,                                   -- 전체 사용 가능 횟수 (비우면 무제한)
+  per_user     int  not null default 1,               -- 한 사람이 쓸 수 있는 횟수
+  active       boolean not null default true,
+  created_at   timestamptz not null default now()
+);
+create unique index if not exists coupons_code_uniq on coupons(upper(code));
+
+-- 쿠폰 사용 기록 (주문이 실패·만료·취소되면 자동으로 '안 쓴 것'으로 쳐요)
+create table if not exists coupon_uses (
+  id         serial primary key,
+  coupon_id  int not null references coupons(id) on delete cascade,
+  user_id    int references users(id) on delete set null,
+  order_id   int not null references orders(id) on delete cascade,
+  discount   int not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists coupon_uses_coupon_idx on coupon_uses(coupon_id);
+create index if not exists coupon_uses_user_idx on coupon_uses(user_id);
+
+-- 포인트 장부 (잔액 = 합계)
+--   reason: earn 구매 적립 / use 결제 사용 / refund 사용 취소 환급 / revoke 적립 회수 / review 후기 적립 / admin 관리자 지급·차감
+create table if not exists point_ledger (
+  id         serial primary key,
+  user_id    int not null references users(id) on delete cascade,
+  change     int not null,
+  reason     text not null check (reason in ('earn','use','refund','revoke','review','admin')),
+  memo       text not null default '',
+  order_no   text not null default '',
+  ref        text not null default '',                -- 예: review:12 (후기 삭제 때 회수용)
+  created_by text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists point_ledger_user_idx on point_ledger(user_id, created_at desc);
+
+-- 공지사항
+create table if not exists notices (
+  id         serial primary key,
+  title      text not null,
+  body       text not null default '',
+  pinned     boolean not null default false,
+  published  boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 이벤트
+create table if not exists events (
+  id         serial primary key,
+  title      text not null,
+  summary    text not null default '',
+  body       text not null default '',
+  image      text not null default '',
+  link       text not null default '',                -- 눌렀을 때 이동할 주소 (선택, 예: /product/3)
+  starts_at  timestamptz,
+  ends_at    timestamptz,
+  published  boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 사이트 맨 위 띠배너
+create table if not exists banners (
+  id         serial primary key,
+  text       text not null,
+  link       text not null default '',
+  tone       text not null default 'signal' check (tone in ('signal','bone','ink')),
+  sort       int  not null default 0,
+  starts_at  timestamptz,
+  ends_at    timestamptz,
+  active     boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- 팝업
+create table if not exists popups (
+  id         serial primary key,
+  title      text not null,
+  body       text not null default '',
+  image      text not null default '',
+  link       text not null default '',
+  pages      text not null default 'home' check (pages in ('home','all')),
+  sort       int  not null default 0,
+  starts_at  timestamptz,
+  ends_at    timestamptz,
+  active     boolean not null default true,
+  created_at timestamptz not null default now()
+);

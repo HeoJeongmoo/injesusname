@@ -7,9 +7,10 @@ import { query, tx, getSettings, SAMPLE_SHOP, SAMPLE_REAL_KEYS } from './db.js';
 import { requireAdmin } from './auth.js';
 import { CATEGORIES, THUMB, productQuery, shapeProduct } from './shop.js';
 import { logMove, actor } from './stock.js';
+import { grantDelivered, DEFAULT_POINTS } from './points.js';
 import { shapeOrder, loadOrderItems, cancelPaidOrder } from './orders.js';
 import { shapeInquiry } from './inquiries.js';
-import { shapeReview } from './reviews.js';
+import { shapeReview, revokeReviewPoints } from './reviews.js';
 import { httpError, wrap, str, int, oneOf, imageUrls, productImage } from './util.js';
 
 export const adminRouter = Router();
@@ -423,6 +424,7 @@ adminRouter.put(
       [req.params.orderNo, status, company, no, memo]
     );
     if (!r.rowCount) throw httpError(409, '결제가 완료된 주문만 상태를 바꿀 수 있어요.');
+    if (status === 'delivered') await tx((c) => grantDelivered(c, [req.params.orderNo]));
     res.json({ ok: true });
   })
 );
@@ -450,6 +452,7 @@ adminRouter.post(
         where order_no = any($1) and status in ('paid','preparing','shipping','delivered')`,
       [nos, status]
     );
+    if (status === 'delivered') await tx((c) => grantDelivered(c, nos));
     res.json({ ok: true, changed: r.rowCount, skipped: nos.length - r.rowCount });
   })
 );
@@ -606,6 +609,7 @@ adminRouter.delete(
   wrap(async (req, res) => {
     const r = await query('delete from reviews where id = $1 returning id', [Number(req.params.id)]);
     if (!r.rowCount) throw httpError(404, '후기를 찾을 수 없어요.');
+    await revokeReviewPoints(r.rows[0].id, '관리자가 후기 삭제', actor(req.user));
     res.json({ ok: true });
   })
 );
@@ -617,7 +621,7 @@ adminRouter.get(
     const s = await getSettings();
     // 샘플 값 그대로인 칸 (name 은 브랜드 이름이라 제외)
     const sampleKeys = Object.keys(SAMPLE_SHOP).filter((k) => !SAMPLE_REAL_KEYS.includes(k) && (s.shop?.[k] ?? '').trim() === SAMPLE_SHOP[k]);
-    res.json({ feeRate: s.fee_rate, shippingFee: s.shipping_fee, freeShippingOver: s.free_shipping_over, shop: s.shop, sampleKeys, shopSample: SAMPLE_SHOP, pgMode: config.inicis.mode });
+    res.json({ feeRate: s.fee_rate, shippingFee: s.shipping_fee, freeShippingOver: s.free_shipping_over, shop: s.shop, points: { ...DEFAULT_POINTS, ...(s.points || {}) }, sampleKeys, shopSample: SAMPLE_SHOP, pgMode: config.inicis.mode });
   })
 );
 
@@ -647,6 +651,18 @@ adminRouter.put(
     await put('shipping_fee', shippingFee);
     await put('free_shipping_over', freeShippingOver);
     await put('shop', shop);
+    if (b.points) {
+      const p = b.points;
+      const rate = Number(p.rate);
+      if (!Number.isFinite(rate) || rate < 0 || rate > 50) throw httpError(400, '적립률은 0 ~ 50 사이 숫자(%)로 입력해 주세요.');
+      await put('points', {
+        enabled: !!p.enabled,
+        rate,
+        reviewText: int(p.reviewText ?? 0, { min: 0, max: 100000, name: '글 후기 적립' }),
+        reviewPhoto: int(p.reviewPhoto ?? 0, { min: 0, max: 100000, name: '사진 후기 적립' }),
+        minUse: int(p.minUse ?? 0, { min: 0, max: 1000000, name: '최소 사용 포인트' }),
+      });
+    }
     res.json({ ok: true });
   })
 );

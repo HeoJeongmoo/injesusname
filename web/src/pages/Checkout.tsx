@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
@@ -44,9 +44,39 @@ export default function Checkout() {
   const [orderNo, setOrderNo] = useState('')
   const [opened, setOpened] = useState(false)
 
+  // 쿠폰·포인트
+  const [couponInput, setCouponInput] = useState('')
+  const [coupon, setCoupon] = useState<{ code: string; name: string; discount: number; base: number } | null>(null)
+  const [couponMsg, setCouponMsg] = useState<string | null>(null)
+  const [points, setPoints] = useState<{ balance: number; minUse: number; enabled: boolean } | null>(null)
+  const [usePoints, setUsePoints] = useState(0)
+
+  useEffect(() => {
+    if (!user) return
+    api<{ balance: number; settings: { minUse: number; enabled: boolean } }>('/me/points')
+      .then((r) => setPoints({ balance: r.balance, minUse: r.settings.minUse, enabled: r.settings.enabled }))
+      .catch(() => {})
+  }, [user])
+
   const { fee, freeOver } = config.shipping
   const shippingFee = subtotal >= freeOver || subtotal === 0 ? 0 : fee
-  const total = subtotal + shippingFee
+  // 장바구니 금액이 바뀌면 쿠폰은 다시 확인해야 해요 (확인했던 금액과 같을 때만 적용)
+  const discount = coupon && coupon.base === subtotal ? coupon.discount : 0
+  const maxPoints = Math.max(0, Math.min(points?.balance ?? 0, subtotal - discount + shippingFee - 100, subtotal - discount))
+  const pointsApplied = Math.min(usePoints, maxPoints)
+  const total = subtotal - discount - pointsApplied + shippingFee
+
+  const applyCoupon = async () => {
+    setCouponMsg(null)
+    try {
+      const r = await api<{ code: string; name: string; discount: number }>('/coupons/check', { method: 'POST', body: { code: couponInput, itemsTotal: subtotal } })
+      setCoupon({ ...r, base: subtotal })
+      setCouponMsg(`${r.name} 적용 — ${won(r.discount)} 할인`)
+    } catch (e) {
+      setCoupon(null)
+      setCouponMsg(errorText(e))
+    }
+  }
   const short = lines.find((l) => {
     const v = variantOf(l.product, l.size)
     return !v || v.stock < l.qty
@@ -76,6 +106,7 @@ export default function Checkout() {
     if (!s.addr1.trim()) return setError('주소 검색으로 배송지를 입력해 주세요.')
     if (!agree) return setError('주문 내용 확인 및 결제 진행에 동의해 주세요.')
     if (source !== 'db') return setError('지금은 서버에 연결되지 않아 주문할 수 없어요.')
+    if (pointsApplied > 0 && points && pointsApplied < points.minUse) return setError(`포인트는 ${points.minUse.toLocaleString('ko-KR')}P 이상부터 쓸 수 있어요.`)
     if (short && !orderNo) return setError(`${short.product.name.toUpperCase()} ${short.size} 재고가 부족해요. 장바구니에서 수량을 줄여 주세요.`)
 
     setBusy(true)
@@ -94,6 +125,8 @@ export default function Checkout() {
             shipping: s,
             payMethod,
             device,
+            couponCode: discount ? coupon?.code : undefined,
+            usePoints: pointsApplied || undefined,
           },
         })
         setOrderNo(r.orderNo)
@@ -171,7 +204,7 @@ export default function Checkout() {
 
         {/* 주문 요약 */}
         <aside className="p-5 md:p-8 border-t lg:border-t-0 border-line">
-          <div className="lg:sticky lg:top-24 space-y-5">
+          <div className="lg:sticky lg:top-head-gap space-y-5">
             <p className="micro text-ash">Order summary</p>
             <ul className="divide-y divide-line border-y border-line">
               {lines.map((l) => (
@@ -197,6 +230,66 @@ export default function Checkout() {
             <div className="flex justify-between micro">
               <span className="text-ash">Shipping</span>
               <span>{shippingFee ? won(shippingFee) : 'FREE'}</span>
+            </div>
+            {discount > 0 && (
+              <div className="flex justify-between micro">
+                <span className="text-ash">Coupon</span>
+                <span className="text-signal">−{won(discount)}</span>
+              </div>
+            )}
+            {pointsApplied > 0 && (
+              <div className="flex justify-between micro">
+                <span className="text-ash">Points</span>
+                <span className="text-signal">−{pointsApplied.toLocaleString('ko-KR')}P</span>
+              </div>
+            )}
+
+            {/* 쿠폰 · 포인트 */}
+            <div className="border border-line p-4 space-y-4">
+              <div>
+                <p className="micro text-ash mb-2">쿠폰</p>
+                <div className="flex gap-2">
+                  <input
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    placeholder="쿠폰 코드"
+                    disabled={!!orderNo}
+                    className="flex-1 min-w-0 bg-transparent border border-line px-3 h-10 text-sm outline-none focus:border-bone uppercase"
+                  />
+                  {discount ? (
+                    <button type="button" disabled={!!orderNo} onClick={() => (setCoupon(null), setCouponMsg(null), setCouponInput(''))} className="btn btn-ghost h-10! px-4!">
+                      빼기
+                    </button>
+                  ) : (
+                    <button type="button" disabled={!couponInput.trim() || !!orderNo} onClick={applyCoupon} className="btn btn-ghost h-10! px-4!">
+                      적용
+                    </button>
+                  )}
+                </div>
+                {couponMsg && <p className={`text-[12px] mt-2 ${discount ? 'text-bone/80' : 'text-signal'}`}>{coupon && !discount ? '장바구니가 바뀌어서 쿠폰을 다시 적용해 주세요.' : couponMsg}</p>}
+              </div>
+              {points?.enabled && (
+                <div>
+                  <p className="micro text-ash mb-2 flex justify-between">
+                    <span>포인트</span>
+                    <span>보유 {points.balance.toLocaleString('ko-KR')}P</span>
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      inputMode="numeric"
+                      value={usePoints || ''}
+                      onChange={(e) => setUsePoints(Math.max(0, Number(e.target.value.replace(/[^\d]/g, '')) || 0))}
+                      placeholder={`${points.minUse.toLocaleString('ko-KR')}P 이상`}
+                      disabled={!!orderNo || points.balance < points.minUse}
+                      className="flex-1 min-w-0 bg-transparent border border-line px-3 h-10 text-sm outline-none focus:border-bone"
+                    />
+                    <button type="button" disabled={!!orderNo || maxPoints < points.minUse} onClick={() => setUsePoints(maxPoints)} className="btn btn-ghost h-10! px-4!">
+                      전액
+                    </button>
+                  </div>
+                  {usePoints > maxPoints && <p className="text-[12px] text-ash mt-2">최대 {maxPoints.toLocaleString('ko-KR')}P까지 쓸 수 있어요.</p>}
+                </div>
+              )}
             </div>
             {shippingFee > 0 && <p className="text-[12px] text-ash">{won(freeOver - subtotal)} 더 담으면 무료배송</p>}
             <div className="flex justify-between border-t border-line pt-5">

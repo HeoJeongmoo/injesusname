@@ -183,7 +183,7 @@ export default function OrdersTab({ initialFilter = 'active' }: { initialFilter?
       </p>
 
       {/* 일괄 작업 */}
-      <div className="sticky top-16 z-10 bg-ink/95 backdrop-blur border border-line px-3 py-2.5 mb-4 flex flex-wrap items-center gap-2">
+      <div className="sticky top-head z-10 bg-ink/95 backdrop-blur border border-line px-3 py-2.5 mb-4 flex flex-wrap items-center gap-2">
         <span className="micro text-bone mr-1">{picked.length ? `${picked.length}건 선택` : '선택 없음 = 목록 전체'}</span>
         <select value={bulk} onChange={(e) => setBulk(e.target.value)} className={selectCls} disabled={!picked.length}>
           {FLOW.map((k) => (

@@ -17,6 +17,22 @@ export default function OrderSummary({ o }: { o: Order }) {
         ))}
       </ul>
       <dl className="border-t border-line p-4 grid grid-cols-[88px_1fr] gap-y-2 text-sm">
+        <dt className="text-ash">상품 금액</dt>
+        <dd>{won(o.itemsTotal)}</dd>
+        {o.couponDiscount > 0 && (
+          <>
+            <dt className="text-ash">쿠폰</dt>
+            <dd>
+              −{won(o.couponDiscount)} <span className="text-ash">({o.couponName})</span>
+            </dd>
+          </>
+        )}
+        {o.pointsUsed > 0 && (
+          <>
+            <dt className="text-ash">포인트</dt>
+            <dd>−{o.pointsUsed.toLocaleString('ko-KR')}P</dd>
+          </>
+        )}
         <dt className="text-ash">배송비</dt>
         <dd>{o.shippingFee ? won(o.shippingFee) : '무료'}</dd>
         <dt className="text-ash">결제 금액</dt>
@@ -34,6 +50,12 @@ export default function OrderSummary({ o }: { o: Order }) {
           <>
             <dt className="text-ash">메모</dt>
             <dd>{o.memo}</dd>
+          </>
+        )}
+        {o.pointsEarned > 0 && (
+          <>
+            <dt className="text-ash">적립</dt>
+            <dd>+{o.pointsEarned.toLocaleString('ko-KR')}P</dd>
           </>
         )}
         {o.trackingNo && (

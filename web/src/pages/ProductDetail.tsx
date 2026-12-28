@@ -59,7 +59,7 @@ export default function ProductDetail() {
 
         {/* info */}
         <div className="relative">
-          <div className="lg:sticky lg:top-16 px-5 md:px-10 py-10 md:py-14 flex flex-col gap-10">
+          <div className="lg:sticky lg:top-head px-5 md:px-10 py-10 md:py-14 flex flex-col gap-10">
             <nav className="micro text-ash flex gap-2">
               <Link to="/shop" className="link-line">Shop</Link>/
               <Link to={`/${product.category}`} className="link-line">{CATEGORY_LABELS[product.category]}</Link>/

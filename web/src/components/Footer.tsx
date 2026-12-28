@@ -116,6 +116,8 @@ export default function Footer() {
             <li><a href={BRAND.instagram} target="_blank" rel="noreferrer" className="link-line">Instagram</a></li>
             <li><Link to="/account" className="link-line">주문 조회</Link></li>
             <li><Link to="/support" className="link-line">고객센터 · 1:1 문의</Link></li>
+            <li><Link to="/notice" className="link-line">공지사항</Link></li>
+            <li><Link to="/events" className="link-line">이벤트</Link></li>
             <li><Link to="/returns" className="link-line">배송·교환·반품</Link></li>
             <li><Link to="/terms" className="link-line">이용약관</Link></li>
             <li><Link to="/privacy" className="link-line font-semibold">개인정보처리방침</Link></li>

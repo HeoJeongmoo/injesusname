@@ -13,7 +13,7 @@ const NAV = [
   { to: '/unisex', label: 'Unisex' },
 ]
 
-export default function Header() {
+export default function Header({ offset = 0 }: { offset?: number }) {
   const { user } = useAuth()
   const { count, setOpen } = useCart()
   const { pathname } = useLocation()
@@ -45,6 +45,7 @@ export default function Header() {
   return (
     <>
       <header
+        style={offset ? { top: offset } : undefined}
         className={`fixed inset-x-0 top-0 z-50 transition-colors duration-500 ${
           solid ? 'bg-ink/80 backdrop-blur-md border-b border-line' : 'bg-transparent border-b border-transparent'
         }`}

@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { query } from './db.js';
 import { requireUser } from './auth.js';
+import { addPoints, pointSettings } from './points.js';
 import { httpError, wrap, str, int, oneOf, imageUrls } from './util.js';
 
 export const FITS = ['small', 'normal', 'large'];
@@ -71,6 +72,15 @@ function parseBody(b, { partial = false } = {}) {
   if (photos.length > MAX_PHOTOS) throw httpError(400, `사진은 ${MAX_PHOTOS}장까지 올릴 수 있어요.`);
   if (new Set(photos).size !== photos.length) throw httpError(400, '같은 사진이 두 번 들어 있어요.');
   return { rating, fit, body, photos };
+}
+
+// 후기로 받은 포인트 회수 (후기를 지우면)
+export async function revokeReviewPoints(reviewId, memo, by = '') {
+  const { rows } = await query(
+    `select user_id, coalesce(sum(change), 0)::int as n from point_ledger where ref = $1 group by user_id`,
+    [`review:${reviewId}`]
+  );
+  for (const r of rows) if (r.n > 0) await addPoints({ query: (t, p) => query(t, p) }, { userId: r.user_id, change: -r.n, reason: 'revoke', memo, ref: `review:${reviewId}`, by });
 }
 
 export const reviewsRouter = Router();
@@ -178,8 +188,11 @@ reviewsRouter.post(
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning *`,
         [item.product_id, req.user.id, item.id, req.user.name || '', item.size, v.rating, v.fit, v.body, JSON.stringify(v.photos)]
       );
-      // (나중에 포인트를 넣는다면: 여기서 '후기 작성 적립'을 같은 트랜잭션으로 기록하는 자리)
-      res.status(201).json({ review: shapeReview(r.rows[0], req.user.id) });
+      // 후기 적립 (사진이 있으면 사진 후기 금액)
+      const ps = await pointSettings({ query: (t, p) => query(t, p) });
+      const pts = ps.enabled ? (v.photos.length ? ps.reviewPhoto : ps.reviewText) : 0;
+      if (pts > 0) await addPoints({ query: (t, p) => query(t, p) }, { userId: req.user.id, change: pts, reason: 'review', memo: v.photos.length ? '사진 후기 적립' : '후기 적립', ref: `review:${r.rows[0].id}` });
+      res.status(201).json({ review: shapeReview(r.rows[0], req.user.id), points: pts });
     } catch (e) {
       if (e.code === '23505') throw httpError(409, '이미 후기를 남긴 상품이에요. 내 후기에서 고칠 수 있어요.');
       throw e;
@@ -206,9 +219,9 @@ reviewsRouter.delete(
   '/:id(\\d+)',
   requireUser,
   wrap(async (req, res) => {
-    // (나중에 포인트를 넣는다면: 지우기 전에 이 후기로 받은 적립을 회수하는 자리)
     const r = await query('delete from reviews where id = $1 and user_id = $2 returning id', [Number(req.params.id), req.user.id]);
     if (!r.rowCount) throw httpError(404, '내 후기를 찾을 수 없어요.');
+    await revokeReviewPoints(r.rows[0].id, '후기 삭제로 적립 회수');
     res.json({ ok: true });
   })
 );

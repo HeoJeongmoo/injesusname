@@ -545,3 +545,117 @@ test('알림 신청: 동의해야 저장되고, 같은 이메일은 한 번만',
   const rows = (await admin.get('/api/admin/waitlist')).json.rows.filter((r) => r.email.toLowerCase() === email);
   assert.equal(rows.length, 1);
 });
+
+// ---- 쿠폰 · 포인트 · 공지/이벤트/띠배너/팝업 ------------------------------------------
+const pointsOf = async (u) => (await u.get('/api/me/points')).json.balance;
+const pay = (u, no) => u.post('/api/pay/mock/complete', { orderNo: no, result: 'success' });
+
+test('쿠폰: 정률/정액, 최소 금액, 1인 1회, 수량 제한, 실패하면 다시 쓸 수 있다', async () => {
+  const code = `T${Date.now().toString(36).toUpperCase()}`;
+  let r = await admin.post('/api/admin/coupons', { code, name: '테스트 10%', kind: 'percent', value: 10, minOrder: 20000, maxDiscount: 3000, usageLimit: 2, perUser: 1 });
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  assert.equal((await admin.post('/api/admin/coupons', { code: code.toLowerCase(), name: 'x', kind: 'amount', value: 1000 })).status, 409);
+  const p = await makeProduct({ M: 10 });
+  const v = p.variants[0];
+  const u1 = await new Client().login('user60');
+  // 12,000원 → 최소 금액 미달
+  assert.equal((await u1.post('/api/coupons/check', { code, itemsTotal: 12000 })).status, 400);
+  // 36,000원 → 10% = 3,600 이지만 최대 3,000
+  r = await u1.post('/api/coupons/check', { code: code.toLowerCase(), itemsTotal: 36000 });
+  assert.equal(r.json.discount, 3000);
+  let o = await u1.post('/api/orders', { items: [{ variantId: v.id, qty: 3 }], shipping: ship, couponCode: code });
+  assert.equal(o.status, 201, JSON.stringify(o.json));
+  assert.equal(o.json.total, 36000 - 3000 + 3000); // 배송비는 할인 전 금액 기준 (5만원 미만 → 3,000)
+  // 결제 실패 → 쿠폰 다시 사용 가능
+  await u1.post('/api/pay/mock/complete', { orderNo: o.json.orderNo, result: 'fail' });
+  assert.equal((await u1.post('/api/coupons/check', { code, itemsTotal: 36000 })).status, 200);
+  o = await u1.post('/api/orders', { items: [{ variantId: v.id, qty: 3 }], shipping: ship, couponCode: code });
+  await pay(u1, o.json.orderNo);
+  assert.equal((await u1.post('/api/coupons/check', { code, itemsTotal: 36000 })).json.error, '이미 사용한 쿠폰이에요.');
+  const u2 = await new Client().login('user61');
+  const o2 = await u2.post('/api/orders', { items: [{ variantId: v.id, qty: 2 }], shipping: ship, couponCode: code });
+  assert.equal(o2.status, 201);
+  const u3 = await new Client().login('user62');
+  assert.equal((await u3.post('/api/orders', { items: [{ variantId: v.id, qty: 2 }], shipping: ship, couponCode: code })).json.error, '선착순 수량이 모두 사용된 쿠폰이에요.');
+  const list = (await admin.get('/api/admin/coupons')).json.coupons.find((c) => c.code === code);
+  assert.equal(list.used, 1); // 결제 완료만 셈 (u2 는 결제 대기)
+});
+
+test('포인트: 관리자 지급 → 주문에 사용 → 배송완료 적립 → 취소하면 사용분 환급·적립 회수', async () => {
+  const p = await makeProduct({ L: 10 });
+  const v = p.variants[0];
+  const u = await new Client().login('user63');
+  const me = (await u.get('/api/me')).json.user;
+  assert.equal((await admin.post('/api/admin/points/adjust', { userId: me.id, change: 5000, memo: '오픈 기념' })).status, 200);
+  assert.equal(await pointsOf(u), 5000);
+  assert.equal((await admin.post('/api/admin/points/adjust', { userId: me.id, change: -9000, memo: '과다 차감' })).status, 400);
+  // 최소 사용 1,000P 미만은 거절
+  assert.equal((await u.post('/api/orders', { items: [{ variantId: v.id, qty: 1 }], shipping: ship, usePoints: 500 })).status, 400);
+  // 보유보다 많이 쓰면 거절
+  assert.equal((await u.post('/api/orders', { items: [{ variantId: v.id, qty: 1 }], shipping: ship, usePoints: 6000 })).status, 400);
+  // 결제 대기 중 실패하면 사용한 포인트가 돌아온다
+  let o = await u.post('/api/orders', { items: [{ variantId: v.id, qty: 1 }], shipping: ship, usePoints: 2000 });
+  assert.equal(o.json.total, 12000 - 2000 + 3000);
+  assert.equal(await pointsOf(u), 3000);
+  await u.post('/api/pay/mock/complete', { orderNo: o.json.orderNo, result: 'fail' });
+  assert.equal(await pointsOf(u), 5000);
+  // 다시 주문 → 결제 → 배송완료 → 1% 적립 (배송비 제외 결제금액 10,000 → 100P)
+  o = await u.post('/api/orders', { items: [{ variantId: v.id, qty: 1 }], shipping: ship, usePoints: 2000 });
+  await pay(u, o.json.orderNo);
+  assert.equal((await admin.put(`/api/admin/orders/${o.json.orderNo}`, { status: 'delivered', trackingCompany: 'CJ대한통운', trackingNo: '1' })).status, 200);
+  assert.equal(await pointsOf(u), 3000 + 100);
+  // 두 번 배송완료 처리해도 한 번만 적립
+  await admin.post('/api/admin/orders/bulk-status', { status: 'delivered', orderNos: [o.json.orderNo] });
+  assert.equal(await pointsOf(u), 3100);
+  const mine = (await u.get(`/api/orders/${o.json.orderNo}`)).json.order;
+  assert.equal(mine.pointsUsed, 2000);
+  assert.equal(mine.pointsEarned, 100);
+  // 관리자 취소 → 사용 2,000 환급, 적립 100 회수
+  await admin.post(`/api/admin/orders/${o.json.orderNo}/cancel`, { reason: '테스트' });
+  assert.equal(await pointsOf(u), 5000);
+  // 결제 금액이 100원 아래로 내려가면 거절
+  await admin.post('/api/admin/points/adjust', { userId: me.id, change: 20000, memo: '추가' });
+  assert.equal((await u.post('/api/orders', { items: [{ variantId: v.id, qty: 1 }], shipping: ship, usePoints: 12000 })).status, 201); // 배송비 3,000 은 남음
+});
+
+test('후기 적립: 글/사진 금액만큼 적립, 후기를 지우면 회수', async () => {
+  const p = await makeProduct({ S: 5 });
+  const u = await new Client().login('user64');
+  const o = await u.post('/api/orders', { items: [{ variantId: p.variants[0].id, qty: 1 }], shipping: ship });
+  await pay(u, o.json.orderNo);
+  await admin.put(`/api/admin/orders/${o.json.orderNo}`, { status: 'delivered', trackingCompany: 'CJ', trackingNo: '1' });
+  const before = await pointsOf(u);
+  const w = (await u.get('/api/reviews/mine')).json.writable.find((x) => x.productId === p.id);
+  const r = await u.post('/api/reviews', { orderItemId: w.orderItemId, rating: 5, body: '좋아요 좋아요 좋아요 좋아요' });
+  assert.equal(r.status, 201);
+  assert.equal(await pointsOf(u), before + 300);
+  await u.del(`/api/reviews/${r.json.review.id}`);
+  assert.equal(await pointsOf(u), before);
+});
+
+test('공지·이벤트·띠배너·팝업: 관리자가 만들고, 손님은 공개·기간 안의 것만 본다', async () => {
+  const n = await admin.post('/api/admin/notices', { title: '배송 안내', body: '설 연휴 배송 지연', pinned: true });
+  assert.equal(n.status, 201);
+  await admin.post('/api/admin/notices', { title: '비공개 공지', body: 'x', published: false });
+  const anon = new Client();
+  const ns = (await anon.get('/api/notices')).json.notices.map((x) => x.title);
+  assert.ok(ns.includes('배송 안내') && !ns.includes('비공개 공지'));
+  assert.equal((await anon.get(`/api/notices/${n.json.item.id}`)).json.notice.body, '설 연휴 배송 지연');
+
+  const past = new Date(Date.now() - 86400e3 * 10).toISOString();
+  const yest = new Date(Date.now() - 86400e3).toISOString();
+  const e = await admin.post('/api/admin/events', { title: '종료된 이벤트', startsAt: past, endsAt: yest });
+  assert.equal(e.json.item.state, 'ended');
+  assert.equal((await admin.post('/api/admin/events', { title: 'x', link: 'javascript:alert(1)' })).status, 400);
+
+  await admin.post('/api/admin/banners', { text: '전 상품 무료배송', link: '/shop', tone: 'signal' });
+  await admin.post('/api/admin/banners', { text: '끝난 띠배너', endsAt: yest });
+  await admin.post('/api/admin/popups', { title: '드롭 오픈', body: '12/25 20시', pages: 'home' });
+  assert.equal((await admin.post('/api/admin/popups', { title: '빈 팝업' })).status, 400);
+  const site = (await anon.get('/api/site')).json;
+  assert.ok(site.banners.some((b) => b.text === '전 상품 무료배송'));
+  assert.ok(!site.banners.some((b) => b.text === '끝난 띠배너'));
+  assert.ok(site.popups.some((p) => p.title === '드롭 오픈'));
+  const user = await new Client().login('user65');
+  assert.equal((await user.post('/api/admin/banners', { text: 'x' })).status, 403);
+});

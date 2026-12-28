@@ -118,6 +118,10 @@ export interface Order {
   itemsTotal: number
   shippingFee: number
   total: number
+  couponName: string
+  couponDiscount: number
+  pointsUsed: number
+  pointsEarned: number
   recipient: string
   phone: string
   zip: string

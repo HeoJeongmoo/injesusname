@@ -75,7 +75,7 @@ export default function LegalPage({
       <div className="px-5 md:px-8 py-12 grid lg:grid-cols-[240px_minmax(0,760px)] gap-12">
         {/* 목차 */}
         <aside className="hidden lg:block">
-          <div className="sticky top-24">
+          <div className="sticky top-head-gap">
             <p className="micro text-ash mb-4">목차</p>
             <ol className="space-y-1 border-l border-line">
               {headings.map((h) => (

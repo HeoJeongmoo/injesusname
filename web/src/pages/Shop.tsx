@@ -53,7 +53,7 @@ export default function Shop() {
         </div>
       </div>
 
-      <div className="sticky top-16 z-30 bg-ink/85 backdrop-blur-md border-y border-line px-5 md:px-8 h-12 flex items-center justify-between">
+      <div className="sticky top-head z-30 bg-ink/85 backdrop-blur-md border-y border-line px-5 md:px-8 h-12 flex items-center justify-between">
         <nav className="flex gap-5 overflow-x-auto no-scrollbar">
           {[
             ['/shop', 'All'],

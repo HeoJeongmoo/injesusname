@@ -16,6 +16,7 @@ import Checkout from './pages/Checkout'
 import { OrderComplete, OrderFail, PayMock } from './pages/PayResult'
 import Account from './pages/Account'
 import Support from './pages/Support'
+import { EventDetail, EventList, NoticeDetail, NoticeList } from './pages/Board'
 
 // 관리자 화면은 손님 화면과 따로 불러와요
 const Admin = lazy(() => import('./pages/Admin'))
@@ -42,6 +43,10 @@ export default function App() {
         <Route path="/account" element={<Account />} />
         <Route path="/account/orders" element={<Navigate to="/account" replace />} />
         <Route path="/support" element={<Support />} />
+        <Route path="/notice" element={<NoticeList />} />
+        <Route path="/notice/:id" element={<NoticeDetail />} />
+        <Route path="/events" element={<EventList />} />
+        <Route path="/events/:id" element={<EventDetail />} />
         <Route
           path="/admin/*"
           element={

@@ -62,7 +62,7 @@ export default function Cart() {
           </ul>
 
           <aside className="p-5 md:p-8">
-            <div className="lg:sticky lg:top-24 space-y-5">
+            <div className="lg:sticky lg:top-head-gap space-y-5">
               <p className="micro text-ash">Order summary</p>
               <div className="flex justify-between micro"><span className="text-ash">Subtotal</span><span>{won(subtotal)}</span></div>
               <div className="flex justify-between micro"><span className="text-ash">Shipping</span><span>{shippingFee ? won(shippingFee) : 'FREE'}</span></div>

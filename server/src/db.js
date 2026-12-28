@@ -58,6 +58,8 @@ export async function migrate() {
     shipping_fee: 3000,
     free_shipping_over: 50000,
     shop: SAMPLE_SHOP,
+    // 포인트: 구매 적립률(%), 후기 적립(글/사진), 한 번에 쓸 수 있는 최소 포인트
+    points: { enabled: true, rate: 1, reviewText: 300, reviewPhoto: 500, minUse: 1000 },
   };
   for (const [key, value] of Object.entries(defaults)) {
     await pool.query('insert into settings(key, value) values ($1, $2) on conflict (key) do nothing', [
