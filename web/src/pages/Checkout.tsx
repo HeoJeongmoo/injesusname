@@ -4,7 +4,7 @@ import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import { useProducts } from '../context/ProductsContext'
 import { won } from '../lib/format'
-import { api } from '../lib/api'
+import { api, errorText } from '../lib/api'
 import { isMobileDevice, startPayment, type Payment } from '../lib/pay'
 import { searchAddress } from '../lib/postcode'
 import { variantOf } from '../types/product'
@@ -64,7 +64,7 @@ export default function Checkout() {
       const r = await searchAddress()
       if (r) setS((p) => ({ ...p, zip: r.zipcode, addr1: r.address }))
     } catch (e) {
-      setError(e instanceof Error ? e.message : '주소 검색을 열지 못했습니다. 우편번호와 주소를 직접 입력해 주세요.')
+      setError(errorText(e, '주소 검색을 열지 못했습니다. 우편번호와 주소를 직접 입력해 주세요.'))
     }
   }
 
@@ -102,7 +102,7 @@ export default function Checkout() {
       setOpened(true)
       setBusy(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '결제를 진행하지 못했습니다.')
+      setError(errorText(err, '결제를 진행하지 못했습니다.'))
       setBusy(false)
     }
   }

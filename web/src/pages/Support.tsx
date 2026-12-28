@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useProducts } from '../context/ProductsContext'
-import { api } from '../lib/api'
+import { api, errorText } from '../lib/api'
 
 const CATEGORIES = ['상품', '배송', '교환·환불', '결제', '기타']
 
@@ -30,7 +30,7 @@ export default function Support() {
       await api('/inquiries', { method: 'POST', body: { category, title, body, productId: product ? product.id : undefined, orderNo: orderNo || undefined } })
       setDone(true)
     } catch (e2) {
-      setErr((e2 as Error).message)
+      setErr(errorText(e2))
     } finally {
       setBusy(false)
     }

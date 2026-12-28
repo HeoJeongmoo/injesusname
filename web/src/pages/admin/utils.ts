@@ -1,3 +1,4 @@
+import { errorText } from '../../lib/api'
 /** 이 수량 이하이면 '재고 부족'으로 표시 */
 export const LOW_STOCK = 3
 export const SIZES = ['S', 'M', 'L', 'XL']
@@ -15,7 +16,7 @@ export const REASONS: Record<string, string> = {
 }
 
 /** 에러 메시지 꺼내기 */
-export const errMsg = (e: unknown) => (e instanceof Error ? e.message : '요청에 실패했어요.')
+export const errMsg = (e: unknown) => (errorText(e, '요청에 실패했어요.'))
 
 /** CSV 파일 다운로드 (엑셀에서 한글이 깨지지 않도록 BOM 포함) */
 export function downloadCsv(filename: string, rows: (string | number | null | undefined)[][]) {

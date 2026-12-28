@@ -1,3 +1,4 @@
+import { errorText } from '../../lib/api'
 import { useGet } from '../../lib/hooks'
 import { won } from '../../lib/format'
 import { Panel, Stat } from './ui'
@@ -31,7 +32,7 @@ export default function Dashboard({ go }: { go: (tab: Tab, filter?: string) => v
   const { data: s, error } = useGet<Summary>('/admin/summary')
   const { data: st } = useGet<{ sampleKeys: string[]; pgMode: string }>('/admin/settings')
 
-  if (error) return <p className="text-signal text-sm">{error.message}</p>
+  if (error) return <p className="text-signal text-sm">{errorText(error)}</p>
   if (!s) return <p className="text-ash text-sm">불러오는 중…</p>
   const max = Math.max(1, ...s.daily.map((d) => d.total))
   const out = s.lowStock.filter((x) => x.stock === 0)

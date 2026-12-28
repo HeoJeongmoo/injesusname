@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import AuthShell from '../components/AuthShell'
 import { useAuth } from '../context/AuthContext'
-import { api } from '../lib/api'
+import { api, errorText } from '../lib/api'
 
 const PW_RULE = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/
 
@@ -22,7 +22,7 @@ export function ForgotPage() {
       await api('/auth/forgot', { method: 'POST', body: { email } })
       setDone(true)
     } catch (err) {
-      setError((err as Error).message)
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }
@@ -80,7 +80,7 @@ export function ResetPage() {
       history.replaceState(null, '', '/reset')
       setDone(true)
     } catch (err) {
-      setError((err as Error).message)
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }

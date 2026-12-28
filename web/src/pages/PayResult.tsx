@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
 import { useProducts } from '../context/ProductsContext'
-import { api, ORDER_STATUS, PAID_STATUSES, type Order } from '../lib/api'
+import { api, ORDER_STATUS, PAID_STATUSES, type Order, errorText } from '../lib/api'
 import { useGet } from '../lib/hooks'
 import { won } from '../lib/format'
 import OrderSummary from '../components/OrderSummary'
@@ -34,7 +34,7 @@ export function PayMock() {
       const r = await api<{ redirect: string }>('/pay/mock/complete', { method: 'POST', body: { orderNo, result } })
       window.location.assign(r.redirect)
     } catch (e) {
-      setErr((e as Error).message)
+      setErr(errorText(e))
       setBusy(false)
     }
   }
@@ -47,7 +47,7 @@ export function PayMock() {
       {loading ? (
         <p className="text-ash">불러오는 중…</p>
       ) : error ? (
-        <p className="text-signal">{error.message}</p>
+        <p className="text-signal">{errorText(error)}</p>
       ) : (
         o && (
           <div className="space-y-6">
@@ -93,7 +93,7 @@ export function OrderComplete() {
       {loading ? (
         <p className="text-ash">주문을 확인하고 있어요.</p>
       ) : error ? (
-        <p className="text-signal">{error.message}</p>
+        <p className="text-signal">{errorText(error)}</p>
       ) : (
         o && (
           <div className="space-y-8">

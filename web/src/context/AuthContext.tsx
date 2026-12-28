@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { api } from '../lib/api'
+import { api, errorText } from '../lib/api'
 import { BUSINESS } from '../config'
 
 export type SocialProvider = 'kakao' | 'google'
@@ -64,7 +64,7 @@ const DEFAULT_CONFIG: SiteConfig = {
   shop: {},
 }
 
-const msg = (e: unknown) => (e instanceof Error ? e.message : '요청에 실패했어요.')
+const msg = (e: unknown) => (errorText(e, '요청에 실패했어요.'))
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { api, uploadImage } from '../lib/api'
+import { api, uploadImage, errorText } from '../lib/api'
 import { useGet } from '../lib/hooks'
 import { prepareReviewPhoto } from '../lib/image'
 import { useAuth } from '../context/AuthContext'
@@ -78,7 +78,7 @@ export function ReviewForm({ orderItemId, edit, onDone }: { orderItemId?: number
       const url = await uploadImage(await prepareReviewPhoto(f), 'review')
       setPhotos((p) => [...p, url].slice(0, 3))
     } catch (e) {
-      setErr((e as Error).message)
+      setErr(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -95,7 +95,7 @@ export function ReviewForm({ orderItemId, edit, onDone }: { orderItemId?: number
       else await api('/reviews', { method: 'POST', body: { ...payload, orderItemId } })
       onDone()
     } catch (e2) {
-      setErr((e2 as Error).message)
+      setErr(errorText(e2))
       setBusy(false)
     }
   }

@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { api, itemText, ORDER_STATUS, type Order } from '../lib/api'
+import { api, itemText, ORDER_STATUS, type Order, errorText } from '../lib/api'
 import { useGet } from '../lib/hooks'
 import { fmtDate, won } from '../lib/format'
 import OrderSummary from '../components/OrderSummary'
@@ -69,7 +69,7 @@ function OrdersTab() {
       await api(`/orders/${no}/cancel`, { method: 'POST' })
       reload()
     } catch (e) {
-      alert((e as Error).message)
+      alert(errorText(e))
     }
   }
 
@@ -156,7 +156,7 @@ function ReviewsTab() {
 
   const remove = async (id: number) => {
     if (!confirm('이 후기를 지울까요?')) return
-    await api(`/reviews/${id}`, { method: 'DELETE' }).catch((e) => alert(e.message))
+    await api(`/reviews/${id}`, { method: 'DELETE' }).catch((e) => alert(errorText(e)))
     reload()
   }
 
@@ -321,7 +321,7 @@ function ProfileTab() {
       await refresh()
       setMsg('저장했어요.')
     } catch (err) {
-      setMsg((err as Error).message)
+      setMsg(errorText(err))
     }
   }
   const changePw = async (e: FormEvent) => {
@@ -332,7 +332,7 @@ function ProfileTab() {
       setPw({ current: '', next: '', confirm: '' })
       setPwMsg('비밀번호를 바꿨어요. 다른 기기의 로그인은 풀렸어요.')
     } catch (err) {
-      setPwMsg((err as Error).message)
+      setPwMsg(errorText(err))
     }
   }
 

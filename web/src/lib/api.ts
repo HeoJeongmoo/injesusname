@@ -11,6 +11,24 @@ export class ApiError extends Error {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
+// 브라우저·라이브러리가 내는 영어 에러를 손님이 알아볼 수 있는 한국어로 바꿔요
+const KO: [RegExp, string][] = [
+  [/failed to fetch|networkerror|load failed|network request failed|err_internet|err_connection/i, '서버에 연결할 수 없어요. 인터넷 연결을 확인하고 잠시 뒤 다시 시도해 주세요.'],
+  [/timeout|timed out|aborted/i, '응답이 늦어요. 잠시 뒤 다시 시도해 주세요.'],
+  [/unexpected token|json/i, '서버 응답을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.'],
+  [/quota|storage/i, '브라우저 저장 공간이 부족해요. 브라우저 설정을 확인해 주세요.'],
+  [/permission|denied|not allowed/i, '권한이 없어 처리하지 못했어요.'],
+]
+const hasHangul = (s: string) => /[가-힣]/.test(s)
+
+/** 어떤 에러든 화면에 보여 줄 한국어 문장으로 */
+export function errorText(e: unknown, fallback = '요청에 실패했어요. 잠시 뒤 다시 시도해 주세요.') {
+  const m = e instanceof Error ? e.message : typeof e === 'string' ? e : ''
+  if (!m) return fallback
+  if (hasHangul(m)) return m
+  return KO.find(([re]) => re.test(m))?.[1] ?? fallback
+}
+
 export async function api<T = unknown>(path: string, opts: { method?: Method; body?: unknown } = {}): Promise<T> {
   const { method = 'GET', body } = opts
   const isBlob = typeof Blob !== 'undefined' && body instanceof Blob
@@ -31,7 +49,12 @@ export async function api<T = unknown>(path: string, opts: { method?: Method; bo
   } catch {
     /* 본문 없음 */
   }
-  if (!res.ok) throw new ApiError((data as { error?: string } | null)?.error || '요청에 실패했어요.', res.status, data)
+  if (!res.ok) {
+    const fromServer = (data as { error?: string } | null)?.error
+    const byStatus =
+      res.status === 401 ? '로그인이 필요해요.' : res.status === 403 ? '권한이 없어요.' : res.status === 404 ? '찾을 수 없어요.' : res.status === 413 ? '파일이 너무 커요.' : res.status === 429 ? '요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.' : res.status >= 500 ? '서버에 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.' : '요청에 실패했어요.'
+    throw new ApiError(fromServer && hasHangul(fromServer) ? fromServer : byStatus, res.status, data)
+  }
   return data as T
 }
 

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { BRAND, DROP } from '../config'
 import { useBusiness } from '../context/AuthContext'
-import { api } from '../lib/api'
+import { api, errorText } from '../lib/api'
 
 export default function Footer() {
   const BUSINESS = useBusiness()
@@ -28,7 +28,7 @@ export default function Footer() {
       setDone(true)
       setEmail('')
     } catch (err) {
-      setError((err as Error).message || '잠시 후 다시 시도해 주세요.')
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }
